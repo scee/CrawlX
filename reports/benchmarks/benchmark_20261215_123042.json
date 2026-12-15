@@ -1,0 +1,138 @@
+{
+    "metadata": {
+        "created_at": "2026-12-15T12:30:42.844567+00:00",
+        "pages": 30,
+        "repetitions": 3,
+        "threaded_workers": [
+            2,
+            5,
+            10
+        ],
+        "artificial_page_delay_seconds": 0.05,
+        "environment": "local HTTP server"
+    },
+    "runs": [
+        {
+            "strategy": "sequential",
+            "workers": 1,
+            "duration_seconds": 1.8761247909988015,
+            "successful_pages": 30
+        },
+        {
+            "strategy": "sequential",
+            "workers": 1,
+            "duration_seconds": 1.9077495420006017,
+            "successful_pages": 30
+        },
+        {
+            "strategy": "sequential",
+            "workers": 1,
+            "duration_seconds": 1.8861155419999704,
+            "successful_pages": 30
+        },
+        {
+            "strategy": "threaded",
+            "workers": 2,
+            "duration_seconds": 1.1118063750000147,
+            "successful_pages": 30
+        },
+        {
+            "strategy": "threaded",
+            "workers": 2,
+            "duration_seconds": 1.0471942500007572,
+            "successful_pages": 30
+        },
+        {
+            "strategy": "threaded",
+            "workers": 2,
+            "duration_seconds": 1.02751141599947,
+            "successful_pages": 30
+        },
+        {
+            "strategy": "threaded",
+            "workers": 5,
+            "duration_seconds": 0.4734212090006622,
+            "successful_pages": 30
+        },
+        {
+            "strategy": "threaded",
+            "workers": 5,
+            "duration_seconds": 0.4653192500009027,
+            "successful_pages": 30
+        },
+        {
+            "strategy": "threaded",
+            "workers": 5,
+            "duration_seconds": 0.4448514579999028,
+            "successful_pages": 30
+        },
+        {
+            "strategy": "threaded",
+            "workers": 10,
+            "duration_seconds": 1.129479666999032,
+            "successful_pages": 30
+        },
+        {
+            "strategy": "threaded",
+            "workers": 10,
+            "duration_seconds": 1.145468875000006,
+            "successful_pages": 30
+        },
+        {
+            "strategy": "threaded",
+            "workers": 10,
+            "duration_seconds": 1.2181216249991849,
+            "successful_pages": 30
+        }
+    ],
+    "summary": [
+        {
+            "strategy": "sequential",
+            "workers": 1,
+            "runs": 3,
+            "average_pages": 30,
+            "mean_duration_seconds": 1.8899966249997913,
+            "min_duration_seconds": 1.8761247909988015,
+            "max_duration_seconds": 1.9077495420006017,
+            "speedup": 1.0,
+            "efficiency": 1.0,
+            "throughput": 15.873044217739443
+        },
+        {
+            "strategy": "threaded",
+            "workers": 2,
+            "runs": 3,
+            "average_pages": 30,
+            "mean_duration_seconds": 1.0621706803334139,
+            "min_duration_seconds": 1.02751141599947,
+            "max_duration_seconds": 1.1118063750000147,
+            "speedup": 1.7793718655522708,
+            "efficiency": 0.8896859327761354,
+            "throughput": 28.244048301712716
+        },
+        {
+            "strategy": "threaded",
+            "workers": 5,
+            "runs": 3,
+            "average_pages": 30,
+            "mean_duration_seconds": 0.4611973056671559,
+            "min_duration_seconds": 0.4448514579999028,
+            "max_duration_seconds": 0.4734212090006622,
+            "speedup": 4.098021826614472,
+            "efficiency": 0.8196043653228944,
+            "throughput": 65.04808165911288
+        },
+        {
+            "strategy": "threaded",
+            "workers": 10,
+            "runs": 3,
+            "average_pages": 30,
+            "mean_duration_seconds": 1.164356722332741,
+            "min_duration_seconds": 1.129479666999032,
+            "max_duration_seconds": 1.2181216249991849,
+            "speedup": 1.6232109874482974,
+            "efficiency": 0.16232109874482975,
+            "throughput": 25.76529977848733
+        }
+    ]
+}
