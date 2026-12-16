@@ -1,0 +1,25 @@
+CRAWLX - ASYNCIO BENCHMARK 03 UPDATE
+
+Copy the files in this archive into the root of your existing CrawlX project,
+preserving the directory structure and replacing files with the same names.
+
+Then run:
+
+    uv lock
+    uv sync
+    uv run pytest -v
+
+If all tests pass, run the full comparison:
+
+    uv run python -m src.benchmarks.runner
+
+The benchmark now compares:
+- sequential (1 execution)
+- threaded (2, 4, 5, 8, 10, 16 workers)
+- asynchronous (2, 4, 5, 8, 10, 16 concurrent tasks)
+
+The full default run contains 130 executions:
+(1 sequential configuration + 6 threaded + 6 asynchronous) x 10 repetitions.
+
+The archive intentionally does not include your SQLite databases or previous
+benchmark reports, so your existing data remains untouched.
