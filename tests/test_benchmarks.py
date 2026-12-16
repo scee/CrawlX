@@ -120,14 +120,17 @@ def test_benchmark_runner_local_execution(tmp_path):
 
     results = runner.run()
 
-    assert len(results["runs"]) == 2
-    assert len(results["summary"]) == 2
+    assert len(results["runs"]) == 3
+    assert len(results["summary"]) == 3
 
     for run in results["runs"]:
         assert run["successful_pages"] == 4
 
-    assert results["summary"][0]["strategy"] == "sequential"
-    assert results["summary"][1]["strategy"] == "threaded"
+    assert [item["strategy"] for item in results["summary"]] == [
+        "sequential",
+        "threaded",
+        "asynchronous"
+    ]
 
     assert Path(results["json_path"]).exists()
     assert Path(results["csv_path"]).exists()

@@ -2,7 +2,7 @@
 """
 CrawlX - Benchmark Runner
 
-Evaluates sequential and threaded crawling scalability
+Compares sequential, threaded and asynchronous crawling scalability
 using a local HTTP server with controlled response latency.
 """
 
@@ -21,6 +21,7 @@ from urllib.parse import urlsplit
 from src.benchmarks.metrics import aggregate_results
 from src.strategies.sequential import SequentialCrawler
 from src.strategies.threaded import ThreadedCrawler
+from src.strategies.asynchronous import AsyncCrawler
 
 
 class BenchmarkServer:
@@ -227,11 +228,20 @@ class BenchmarkRunner:
         if strategy == "sequential":
             crawler = SequentialCrawler(**common_config)
 
-        else:
+        elif strategy == "threaded":
             crawler = ThreadedCrawler(
                 max_workers=workers,
                 **common_config
             )
+
+        elif strategy == "asynchronous":
+            crawler = AsyncCrawler(
+                max_concurrency=workers,
+                **common_config
+            )
+
+        else:
+            raise ValueError(f"Unknown benchmark strategy: {strategy}")
 
         start = time.perf_counter()
         stats = crawler.run([seed_url])
@@ -286,7 +296,8 @@ class BenchmarkRunner:
                 "created_at": datetime.now(timezone.utc).isoformat(),
                 "pages": self.pages,
                 "repetitions": self.repetitions,
-                "threaded_workers": list(self.workers),
+                "concurrency_levels": list(self.workers),
+                "strategies": ["sequential", "threaded", "asynchronous"],
                 "artificial_page_delay_seconds": self.page_delay,
                 "environment": "local HTTP server",
                 "random_seed": self.random_seed,
@@ -326,21 +337,20 @@ class BenchmarkRunner:
 
         configurations = [("sequential", 1)]
 
-        configurations.extend(
-            ("threaded", worker_count)
-            for worker_count in self.workers
-        )
+        for worker_count in self.workers:
+            configurations.append(("threaded", worker_count))
+            configurations.append(("asynchronous", worker_count))
 
         total_runs = len(configurations) * self.repetitions
         current_run = 0
 
         rng = random.Random(self.random_seed)
 
-        print("\nCRAWLX SCALABILITY BENCHMARK")
+        print("\nCRAWLX EXECUTION MODELS BENCHMARK")
         print("=" * 46)
         print(f"Pages: {self.pages}")
         print(f"Repetitions: {self.repetitions}")
-        print(f"Threaded workers: {list(self.workers)}")
+        print(f"Concurrency levels (threads/async tasks): {list(self.workers)}")
         print(f"Artificial latency: {self.page_delay}s")
         print(f"Total executions: {total_runs}")
         print("=" * 46)

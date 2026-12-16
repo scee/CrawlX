@@ -121,10 +121,16 @@ def aggregate_results(runs: list[dict]) -> list[dict]:
             **metrics
         })
 
+    strategy_order = {
+        "sequential": 0,
+        "threaded": 1,
+        "asynchronous": 2
+    }
+
     return sorted(
         summary,
         key=lambda item: (
-            0 if item["strategy"] == "sequential" else 1,
+            strategy_order.get(item["strategy"], 99),
             item["workers"]
         )
     )
