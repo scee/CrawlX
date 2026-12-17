@@ -22,6 +22,8 @@ from src.benchmarks.metrics import aggregate_results
 from src.strategies.sequential import SequentialCrawler
 from src.strategies.threaded import ThreadedCrawler
 from src.strategies.asynchronous import AsyncCrawler
+from src.monitoring import ResourceMonitor
+from src.reports.generator import render_html, render_pdf
 
 
 class BenchmarkServer:
@@ -153,7 +155,8 @@ class BenchmarkRunner:
         workers: tuple[int, ...] = (2, 4, 5, 8, 10, 16),
         page_delay: float = 0.05,
         output_dir: str = "reports/benchmarks",
-        random_seed: int = 42
+        random_seed: int = 42,
+        strategies: tuple[str, ...] = ("sequential", "threaded", "asynchronous")
     ):
         if isinstance(pages, bool) or not isinstance(pages, int):
             raise TypeError("pages must be an integer.")
@@ -203,6 +206,16 @@ class BenchmarkRunner:
         self.workers = workers
         self.page_delay = float(page_delay)
         self.output_dir = Path(output_dir)
+        allowed_strategies = {"sequential", "threaded", "asynchronous"}
+        strategies = tuple(dict.fromkeys(strategies))
+        if not strategies or any(item not in allowed_strategies for item in strategies):
+            raise ValueError(
+                "strategies must contain one or more of: sequential, threaded, asynchronous."
+            )
+        # A sequential run is always included as the reference for speedup.
+        self.strategies = tuple(
+            ["sequential"] + [item for item in strategies if item != "sequential"]
+        )
         self.random_seed = random_seed
 
     def _execute(
@@ -243,9 +256,13 @@ class BenchmarkRunner:
         else:
             raise ValueError(f"Unknown benchmark strategy: {strategy}")
 
+        monitor = ResourceMonitor(interval=0.05).start()
         start = time.perf_counter()
-        stats = crawler.run([seed_url])
-        duration = time.perf_counter() - start
+        try:
+            stats = crawler.run([seed_url])
+        finally:
+            duration = time.perf_counter() - start
+            resource_metrics = monitor.stop()
 
         successful_pages = stats["successful_pages"]
 
@@ -269,15 +286,16 @@ class BenchmarkRunner:
             "repetition": repetition,
             "execution_order": execution_order,
             "duration_seconds": duration,
-            "successful_pages": successful_pages
+            "successful_pages": successful_pages,
+            **resource_metrics,
         }
 
     def _save_reports(
         self,
         runs: list[dict],
         summary: list[dict]
-    ) -> tuple[Path, Path]:
-        """Saves raw and aggregated benchmark results."""
+    ) -> tuple[Path, Path, Path, Path]:
+        """Saves JSON/CSV data and automatically generated HTML/PDF reports."""
 
         self.output_dir.mkdir(
             parents=True,
@@ -290,6 +308,8 @@ class BenchmarkRunner:
 
         json_path = self.output_dir / f"benchmark_{timestamp}.json"
         csv_path = self.output_dir / f"benchmark_{timestamp}.csv"
+        html_path = self.output_dir / f"benchmark_{timestamp}.html"
+        pdf_path = self.output_dir / f"benchmark_{timestamp}.pdf"
 
         report = {
             "metadata": {
@@ -297,11 +317,21 @@ class BenchmarkRunner:
                 "pages": self.pages,
                 "repetitions": self.repetitions,
                 "concurrency_levels": list(self.workers),
-                "strategies": ["sequential", "threaded", "asynchronous"],
+                "strategies": list(self.strategies),
                 "artificial_page_delay_seconds": self.page_delay,
                 "environment": "local HTTP server",
                 "random_seed": self.random_seed,
-                "speedup_reference": "median sequential duration"
+                "speedup_reference": "median sequential duration",
+                "resource_scope": "benchmark process (crawler plus in-process local HTTP benchmark server)",
+                "resource_measurement_note": (
+                    "CPU and RSS are sampled for the Python benchmark process. "
+                    "Because the synthetic HTTP server runs in this same process, "
+                    "resource figures include both crawler and benchmark-server activity; "
+                    "they are useful for comparing this harness consistently, but are not "
+                    "isolated crawler-only measurements. CPU percentage is relative to one logical CPU. "
+                    "Efficiency is speedup divided by the configured worker/task count; for Asyncio, "
+                    "this is concurrency efficiency, not CPU-core utilisation."
+                ),
             },
             "runs": runs,
             "summary": summary
@@ -314,6 +344,9 @@ class BenchmarkRunner:
                 indent=4,
                 ensure_ascii=False
             )
+
+        html_path.write_bytes(render_html(report))
+        pdf_path.write_bytes(render_pdf(report))
 
         with csv_path.open(
             "w",
@@ -328,7 +361,7 @@ class BenchmarkRunner:
             writer.writeheader()
             writer.writerows(summary)
 
-        return json_path, csv_path
+        return json_path, csv_path, html_path, pdf_path
 
     def run(self) -> dict:
         """Runs the complete benchmark experiment."""
@@ -338,8 +371,10 @@ class BenchmarkRunner:
         configurations = [("sequential", 1)]
 
         for worker_count in self.workers:
-            configurations.append(("threaded", worker_count))
-            configurations.append(("asynchronous", worker_count))
+            if "threaded" in self.strategies:
+                configurations.append(("threaded", worker_count))
+            if "asynchronous" in self.strategies:
+                configurations.append(("asynchronous", worker_count))
 
         total_runs = len(configurations) * self.repetitions
         current_run = 0
@@ -418,7 +453,7 @@ class BenchmarkRunner:
 
         summary = aggregate_results(raw_results)
 
-        json_path, csv_path = self._save_reports(
+        json_path, csv_path, html_path, pdf_path = self._save_reports(
             raw_results,
             summary
         )
@@ -434,7 +469,9 @@ class BenchmarkRunner:
             f"{'Std Dev':>10} "
             f"{'Speedup':>10} "
             f"{'Efficiency':>12} "
-            f"{'Pages/s':>10}"
+            f"{'Pages/s':>10} "
+            f"{'CPU avg':>9} "
+            f"{'Peak RAM':>10}"
         )
 
         print("-" * 105)
@@ -448,18 +485,24 @@ class BenchmarkRunner:
                 f"{result['std_dev_duration_seconds']:>10.4f} "
                 f"{result['speedup']:>9.2f}x "
                 f"{result['efficiency'] * 100:>11.1f}% "
-                f"{result['throughput']:>10.2f}"
+                f"{result['throughput']:>10.2f} "
+                f"{result.get('cpu_avg_percent', 0):>8.1f}% "
+                f"{result.get('memory_peak_mb', 0):>9.1f}MB"
             )
 
         print("\nREPORTS SAVED")
         print(f"JSON: {json_path}")
         print(f"CSV:  {csv_path}")
+        print(f"HTML: {html_path}")
+        print(f"PDF:  {pdf_path}")
 
         return {
             "runs": raw_results,
             "summary": summary,
             "json_path": str(json_path),
-            "csv_path": str(csv_path)
+            "csv_path": str(csv_path),
+            "html_path": str(html_path),
+            "pdf_path": str(pdf_path),
         }
 
 

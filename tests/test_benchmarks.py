@@ -125,6 +125,8 @@ def test_benchmark_runner_local_execution(tmp_path):
 
     for run in results["runs"]:
         assert run["successful_pages"] == 4
+        assert run["memory_peak_mb"] > 0
+        assert run["cpu_avg_percent"] >= 0
 
     assert [item["strategy"] for item in results["summary"]] == [
         "sequential",
@@ -134,6 +136,8 @@ def test_benchmark_runner_local_execution(tmp_path):
 
     assert Path(results["json_path"]).exists()
     assert Path(results["csv_path"]).exists()
+    assert Path(results["html_path"]).exists()
+    assert Path(results["pdf_path"]).exists()
 
 
 def test_benchmark_runner_rejects_invalid_repetitions():
@@ -144,3 +148,17 @@ def test_benchmark_runner_rejects_invalid_repetitions():
 def test_benchmark_runner_rejects_duplicate_workers():
     with pytest.raises(ValueError):
         BenchmarkRunner(workers=(2, 2))
+
+
+def test_benchmark_runner_can_select_execution_models(tmp_path):
+    runner = BenchmarkRunner(
+        pages=3,
+        repetitions=1,
+        workers=(2,),
+        page_delay=0.001,
+        output_dir=str(tmp_path / "selected-reports"),
+        strategies=("asynchronous",),
+    )
+    results = runner.run()
+    assert {run["strategy"] for run in results["runs"]} == {"sequential", "asynchronous"}
+    assert len(results["runs"]) == 2

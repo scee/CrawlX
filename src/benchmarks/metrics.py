@@ -107,6 +107,19 @@ def aggregate_results(runs: list[dict]) -> list[dict]:
             workers=workers
         )
 
+        resource_fields = (
+            "cpu_avg_percent", "cpu_max_percent", "memory_avg_mb",
+            "memory_max_mb", "memory_peak_mb", "cpu_time_seconds",
+        )
+        resource_summary = {}
+        for field in resource_fields:
+            values = [run[field] for run in group if field in run]
+            if values:
+                if field in {"cpu_max_percent", "memory_max_mb", "memory_peak_mb"}:
+                    resource_summary[field] = max(values)
+                else:
+                    resource_summary[field] = mean(values)
+
         summary.append({
             "strategy": strategy,
             "workers": workers,
@@ -118,7 +131,8 @@ def aggregate_results(runs: list[dict]) -> list[dict]:
             "coefficient_variation_percent": coefficient_variation,
             "min_duration_seconds": min(durations),
             "max_duration_seconds": max(durations),
-            **metrics
+            **metrics,
+            **resource_summary,
         })
 
     strategy_order = {
