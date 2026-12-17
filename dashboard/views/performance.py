@@ -6,7 +6,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from dashboard.views.common import benchmark_files, display_strategy, page_header, read_benchmark
+from dashboard.views.common import benchmark_files, display_strategy, page_header, read_benchmark, style_figure
 
 
 def render() -> None:
@@ -45,7 +45,7 @@ def render() -> None:
     st.subheader("Throughput")
     fig = px.bar(summary, x="workers", y="throughput", color="Model", barmode="group", text_auto=".1f",
                  template="plotly_dark", labels={"workers": "Workers / concurrency", "throughput": "Pages per second"})
-    fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
+    style_figure(fig)
     st.plotly_chart(fig, use_container_width=True)
 
     left, right = st.columns(2)
@@ -53,14 +53,14 @@ def render() -> None:
         st.subheader("Median duration")
         fig = px.line(summary, x="workers", y="median_duration_seconds", color="Model", markers=True,
                       template="plotly_dark", labels={"workers": "Workers / concurrency", "median_duration_seconds": "Median duration (s)"})
-        fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
+        style_figure(fig)
         st.plotly_chart(fig, use_container_width=True)
     with right:
         st.subheader("Peak process RAM")
         if "memory_peak_mb" in summary:
             fig = px.line(summary, x="workers", y="memory_peak_mb", color="Model", markers=True,
                           template="plotly_dark", labels={"workers": "Workers / concurrency", "memory_peak_mb": "Peak process RAM (MB)"})
-            fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis_rangemode="tozero")
+            style_figure(fig).update_yaxes(rangemode="tozero")
             st.plotly_chart(fig, use_container_width=True)
         else:
             st.info("Este benchmark não contém medições de memória.")
@@ -69,7 +69,7 @@ def render() -> None:
         st.subheader("Average CPU usage")
         fig = px.line(summary, x="workers", y="cpu_avg_percent", color="Model", markers=True,
                       template="plotly_dark", labels={"workers": "Workers / concurrency", "cpu_avg_percent": "Average CPU (%)"})
-        fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis_rangemode="tozero")
+        style_figure(fig).update_yaxes(rangemode="tozero")
         st.plotly_chart(fig, use_container_width=True)
 
     st.subheader("Aggregated results")

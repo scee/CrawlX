@@ -21,7 +21,7 @@ from src.benchmarks.runner import BenchmarkRunner
 from src.benchmarks.real_world import RealWorldBenchmarkRunner
 from src.reports.generator import render_html, render_pdf
 from dashboard.views import overview, live_crawler, performance, results
-from dashboard.views.common import DATABASE_CANDIDATES
+from dashboard.views.common import DATABASE_CANDIDATES, style_figure
 
 REPORT_DIR = ROOT / "reports" / "benchmarks"
 
@@ -32,29 +32,9 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-st.markdown("""
-<style>
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap');
-:root { --cx-bg:#0a0f15; --cx-panel:#111a24; --cx-panel2:#172330; --cx-line:#263747; --cx-text:#e8f0f5; --cx-muted:#8fa3b5; --cx-cyan:#00c2d8; }
-.stApp { background:var(--cx-bg); color:var(--cx-text); font-family:'Manrope',sans-serif; }
-[data-testid="stSidebar"] { background:#0d151e; border-right:1px solid var(--cx-line); }
-[data-testid="stSidebar"] * { color:var(--cx-text); }
-.block-container { padding-top:2.2rem; max-width:1500px; }
-.cx-kicker { color:var(--cx-cyan); font:500 11px 'DM Mono',monospace; letter-spacing:.2em; text-transform:uppercase; }
-.cx-title { font-size:2.2rem; font-weight:800; letter-spacing:-.06em; margin:.2rem 0 .4rem; }
-.cx-sub { color:var(--cx-muted); margin-bottom:1.7rem; }
-.cx-card { background:linear-gradient(145deg,#14202c,#101821); border:1px solid var(--cx-line); border-radius:15px; padding:18px 20px; min-height:110px; }
-.cx-label { color:var(--cx-muted); font:11px 'DM Mono',monospace; letter-spacing:.12em; text-transform:uppercase; }
-.cx-value { color:var(--cx-text); font-size:1.8rem; font-weight:800; margin-top:8px; }
-.cx-small { color:var(--cx-muted); font-size:12px; margin-top:3px; }
-div[data-testid="stMetric"] { background:#111a24; border:1px solid var(--cx-line); border-radius:13px; padding:15px 17px; }
-.stButton>button, .stDownloadButton>button { border-radius:9px; border:1px solid #087f91; background:#00aabe; color:#06151a; font-weight:800; min-height:42px; }
-.stButton>button:hover, .stDownloadButton>button:hover { background:#4bd7e5; color:#06151a; border-color:#4bd7e5; }
-hr { border-color:var(--cx-line); }
-h1,h2,h3 { letter-spacing:-.04em; }
-[data-testid="stDataFrame"] { border:1px solid var(--cx-line); border-radius:10px; }
-</style>
-""", unsafe_allow_html=True)
+# Portfolio-inspired visual layer. Kept separate from application logic.
+STYLE_PATH = Path(__file__).resolve().parent / "styles" / "portfolio.css"
+st.markdown(f"<style>{STYLE_PATH.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
 
 
 def header(section: str, subtitle: str) -> None:
@@ -77,8 +57,11 @@ def load_reports() -> list[Path]:
 
 
 with st.sidebar:
-    st.markdown("## 🕸️ CrawlX")
-    st.caption("CONCURRENT WEB CRAWLING")
+    st.markdown(
+        '<div class="cx-brand">CrawlX<span class="cx-brand-mark">.</span></div>'
+        '<div class="cx-brand-sub">Concurrent web crawling</div>',
+        unsafe_allow_html=True,
+    )
     page = st.radio(
         "WORKSPACE",
         ["Overview", "Live Crawler", "Benchmark Lab", "Performance", "Results", "Reports Center"],
@@ -222,13 +205,13 @@ elif page == "Benchmark Lab":
         with left:
             fig = px.bar(display, x="workers", y="throughput", color="strategy", barmode="group", template="plotly_dark",
                          labels={"workers":"Workers / concurrency", "throughput":"Successful pages per second", "strategy":"Model"})
-            fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
+            style_figure(fig)
             st.plotly_chart(fig, use_container_width=True)
         with right:
             if "memory_peak_mb" in display.columns:
                 fig = px.line(display, x="workers", y="memory_peak_mb", color="strategy", markers=True, template="plotly_dark",
                               labels={"workers":"Workers / concurrency", "memory_peak_mb":"Peak process RAM (MB)", "strategy":"Model"})
-                fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
+                style_figure(fig)
                 st.plotly_chart(fig, use_container_width=True)
         metadata_path = benchmark.get("json_path")
         if metadata_path and Path(metadata_path).exists():

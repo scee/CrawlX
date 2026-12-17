@@ -13,6 +13,7 @@ from dashboard.views.common import (
     open_database,
     page_header,
     read_benchmark,
+    style_figure,
 )
 
 
@@ -63,7 +64,7 @@ def render() -> None:
                 template="plotly_dark",
                 labels={"workers": "Workers / concurrency", "throughput": "Pages per second"},
             )
-            fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
+            style_figure(fig)
             st.plotly_chart(fig, use_container_width=True)
         st.caption(f"Fonte: {reports[0].name} · {meta.get('created_at', 'data desconhecida')}")
     else:

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import streamlit as st
+import plotly.graph_objects as go
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT / "data"
@@ -59,3 +60,21 @@ def open_database(db_path: Path | None = None):
 def existing_database_paths() -> list[Path]:
     """Return known CrawlX databases that already exist on disk."""
     return [path for path in DATABASE_CANDIDATES if path.is_file()]
+
+
+def style_figure(figure: go.Figure) -> go.Figure:
+    """Apply the portfolio's restrained monochrome chart styling."""
+    figure.update_layout(
+        template="plotly_dark",
+        colorway=["#f5f5f5", "#858585", "#bdbdbd", "#555555"],
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font={"family": "Manrope, sans-serif", "color": "#bdbdbd", "size": 11},
+        title_font={"family": "Manrope, sans-serif", "color": "#f5f5f5"},
+        legend={"bgcolor": "rgba(0,0,0,0)", "font": {"size": 10}},
+        margin={"l": 12, "r": 12, "t": 28, "b": 12},
+        xaxis={"gridcolor": "#292929", "zerolinecolor": "#454545", "linecolor": "#292929"},
+        yaxis={"gridcolor": "#292929", "zerolinecolor": "#454545", "linecolor": "#292929"},
+        hoverlabel={"bgcolor": "#141414", "bordercolor": "#454545", "font": {"family": "Manrope, sans-serif", "color": "#f5f5f5"}},
+    )
+    return figure
