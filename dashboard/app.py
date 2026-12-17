@@ -18,8 +18,10 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.benchmarks.runner import BenchmarkRunner
+from src.benchmarks.real_world import RealWorldBenchmarkRunner
 from src.reports.generator import render_html, render_pdf
 from dashboard.views import overview, live_crawler, performance, results
+from dashboard.views.common import DATABASE_CANDIDATES
 
 REPORT_DIR = ROOT / "reports" / "benchmarks"
 
@@ -95,55 +97,143 @@ elif page == "Live Crawler":
     live_crawler.render()
 
 elif page == "Benchmark Lab":
-    header("Benchmark Lab", "Executa experiências reproduzíveis e compara os modelos de execução.")
-    with st.form("benchmark_form"):
-        c1, c2, c3 = st.columns(3)
-        pages = c1.number_input("Pages per run", min_value=2, max_value=500, value=30, step=1)
-        repetitions = c2.number_input("Repetitions", min_value=1, max_value=30, value=5, step=1)
-        delay = c3.number_input("Artificial latency (s)", min_value=0.0, max_value=2.0, value=0.05, step=0.01)
-        selected = st.multiselect("Execution models", ["Threaded", "Asyncio"], default=["Threaded", "Asyncio"])
-        worker_text = st.text_input("Worker / concurrency levels", value="2,4,8,16", help="Valores separados por vírgulas.")
-        run_benchmark = st.form_submit_button("▶  Run benchmark", use_container_width=True)
+    header("Benchmark Lab", "Compara os modelos de execução em ambiente controlado ou em websites reais.")
+    benchmark_mode = st.radio(
+        "Benchmark mode",
+        ["Controlled Benchmark", "Real-world Benchmark"],
+        horizontal=True,
+        help="Controlled usa o servidor HTTP sintético. Real-world utiliza websites externos.",
+    )
 
-    if run_benchmark:
-        try:
-            worker_values = tuple(dict.fromkeys(int(value.strip()) for value in worker_text.split(",") if value.strip()))
-            if not worker_values or any(value <= 0 for value in worker_values):
-                raise ValueError("Indica pelo menos um número de workers positivo.")
-            strategies = tuple(("threaded" if item == "Threaded" else "asynchronous") for item in selected)
-            if not strategies:
-                strategies = ("sequential",)
-            runner = BenchmarkRunner(pages=int(pages), repetitions=int(repetitions), workers=worker_values,
-                                     page_delay=float(delay), strategies=strategies)
-            progress = st.progress(0, text="A preparar benchmark…")
-            with st.spinner("Benchmark em execução. Isto pode demorar alguns minutos…"):
-                result = runner.run()
-            st.session_state["last_benchmark"] = result
-            progress.progress(100, text="Benchmark concluído")
-            st.success("Benchmark concluído e relatórios JSON/CSV guardados.")
-        except Exception as exc:
-            st.error(str(exc))
+    if benchmark_mode == "Controlled Benchmark":
+        with st.form("benchmark_form"):
+            c1, c2, c3 = st.columns(3)
+            pages = c1.number_input("Pages per run", min_value=2, max_value=500, value=30, step=1)
+            repetitions = c2.number_input("Repetitions", min_value=1, max_value=30, value=5, step=1)
+            delay = c3.number_input("Artificial latency (s)", min_value=0.0, max_value=2.0, value=0.05, step=0.01)
+            selected = st.multiselect("Execution models", ["Threaded", "Asyncio"], default=["Threaded", "Asyncio"])
+            worker_text = st.text_input("Worker / concurrency levels", value="2,4,8,16", help="Valores separados por vírgulas.")
+            run_benchmark = st.form_submit_button("▶  Run controlled benchmark", use_container_width=True)
+
+        if run_benchmark:
+            try:
+                worker_values = tuple(dict.fromkeys(int(value.strip()) for value in worker_text.split(",") if value.strip()))
+                if not worker_values or any(value <= 0 for value in worker_values):
+                    raise ValueError("Indica pelo menos um número de workers positivo.")
+                strategies = tuple(("threaded" if item == "Threaded" else "asynchronous") for item in selected)
+                if not strategies:
+                    strategies = ("threaded", "asynchronous")
+                runner = BenchmarkRunner(pages=int(pages), repetitions=int(repetitions), workers=worker_values,
+                                         page_delay=float(delay), strategies=strategies)
+                progress = st.progress(0, text="A preparar benchmark controlado…")
+                with st.spinner("Benchmark em execução…"):
+                    result = runner.run()
+                st.session_state["last_benchmark"] = result
+                progress.progress(100, text="Benchmark concluído")
+                st.success("Benchmark controlado concluído. Relatórios JSON/CSV/PDF/HTML guardados.")
+            except Exception as exc:
+                st.error(str(exc))
+
+    else:
+        session_options = []
+        for db_path in DATABASE_CANDIDATES:
+            if db_path.is_file():
+                try:
+                    from src.storage.database import Database
+                    with Database(str(db_path)) as database:
+                        for session in database.get_sessions():
+                            try:
+                                seeds = json.loads(session.get("seed_urls") or "[]")
+                            except (TypeError, json.JSONDecodeError):
+                                seeds = []
+                            if seeds:
+                                session_options.append({"db": db_path, "session": session, "seeds": seeds})
+                except Exception:
+                    continue
+        session_options.sort(key=lambda item: item["session"].get("id", 0), reverse=True)
+
+        with st.form("real_world_benchmark_form"):
+            source = st.radio("Seed URL source", ["Enter URLs", "Import Live Crawler session"], horizontal=True)
+            imported_seeds = []
+            if source == "Import Live Crawler session":
+                if session_options:
+                    selected_index = st.selectbox(
+                        "Previous crawl session",
+                        range(len(session_options)),
+                        format_func=lambda i: f"Session #{session_options[i]['session']['id']} · {session_options[i]['session']['strategy']} · {len(session_options[i]['seeds'])} seed(s) · {session_options[i]['session']['started_at']}",
+                    )
+                    imported_seeds = session_options[selected_index]["seeds"]
+                    st.caption("Seed URLs importados. O benchmark volta a executar os modelos; não reutiliza resultados do crawl anterior.")
+                else:
+                    st.warning("Não foram encontradas sessões com seed URLs nas bases de dados do CrawlX.")
+            urls_text = st.text_area(
+                "Seed URLs — um por linha",
+                value="\n".join(imported_seeds) if source == "Import Live Crawler session" else "",
+                placeholder="https://example.com\nhttps://www.example.org",
+                height=120,
+                disabled=(source == "Import Live Crawler session"),
+            )
+            c1, c2, c3 = st.columns(3)
+            max_pages = c1.number_input("Maximum pages per run", min_value=1, max_value=1000, value=30, step=1)
+            max_depth = c2.number_input("Maximum depth", min_value=0, max_value=20, value=2, step=1)
+            repetitions = c3.number_input("Repetitions", min_value=1, max_value=10, value=3, step=1)
+            selected = st.multiselect("Execution models", ["Threaded", "Asyncio"], default=["Threaded", "Asyncio"])
+            c4, c5, c6 = st.columns(3)
+            worker_text = c4.text_input("Worker / concurrency levels", value="2,4,8")
+            timeout = c5.number_input("Timeout (seconds)", min_value=2, max_value=120, value=15, step=1)
+            request_delay = c6.number_input("Per-domain request delay (s)", min_value=0.5, max_value=30.0, value=1.0, step=0.5,
+                                            help="Intervalo mínimo entre pedidos ao mesmo domínio. Mantém um valor respeitador das políticas dos sites.")
+            run_real = st.form_submit_button("▶  Run real-world benchmark", use_container_width=True)
+
+        if run_real:
+            try:
+                seeds = imported_seeds if source == "Import Live Crawler session" else [line.strip() for line in urls_text.splitlines() if line.strip()]
+                if not seeds:
+                    raise ValueError("Adiciona ou importa pelo menos um seed URL.")
+                worker_values = tuple(dict.fromkeys(int(value.strip()) for value in worker_text.split(",") if value.strip()))
+                if not worker_values or any(value <= 0 for value in worker_values):
+                    raise ValueError("Indica níveis de concorrência positivos.")
+                strategies = tuple("threaded" if item == "Threaded" else "asynchronous" for item in selected)
+                if not strategies:
+                    raise ValueError("Selecciona pelo menos Threaded ou Asyncio. Sequential é sempre incluído como baseline.")
+                runner = RealWorldBenchmarkRunner(
+                    seed_urls=seeds, max_pages=int(max_pages), max_depth=int(max_depth),
+                    repetitions=int(repetitions), workers=worker_values, strategies=strategies,
+                    timeout=int(timeout), request_delay=float(request_delay), output_dir=REPORT_DIR,
+                )
+                total = int(repetitions) * (1 + len(strategies) * len(worker_values))
+                progress = st.progress(0, text=f"A preparar {total} execuções reais…")
+                with st.spinner("Benchmark real em execução. Os modelos são executados um de cada vez; isto pode demorar."):
+                    result = runner.run()
+                st.session_state["last_benchmark"] = result
+                progress.progress(100, text="Benchmark real concluído")
+                st.success("Benchmark real concluído. Resultados guardados em JSON, CSV, PDF e HTML.")
+            except Exception as exc:
+                st.error(str(exc))
 
     benchmark = st.session_state.get("last_benchmark")
     if benchmark:
         summary = pd.DataFrame(benchmark["summary"])
-        st.subheader("Results")
+        st.subheader("Latest benchmark results")
         display = summary.copy()
         display["strategy"] = display["strategy"].map({"sequential":"Sequential", "threaded":"Threaded", "asynchronous":"Asyncio"})
         st.dataframe(display, use_container_width=True, hide_index=True)
         left, right = st.columns(2)
         with left:
             fig = px.bar(display, x="workers", y="throughput", color="strategy", barmode="group", template="plotly_dark",
-                         labels={"workers":"Workers / concurrency", "throughput":"Pages per second", "strategy":"Model"})
+                         labels={"workers":"Workers / concurrency", "throughput":"Successful pages per second", "strategy":"Model"})
             fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
             st.plotly_chart(fig, use_container_width=True)
         with right:
-            fig = px.line(display, x="workers", y="memory_peak_mb", color="strategy", markers=True, template="plotly_dark",
-                          labels={"workers":"Workers / concurrency", "memory_peak_mb":"Peak process RAM (MB)", "strategy":"Model"})
-            fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
-            st.plotly_chart(fig, use_container_width=True)
-        st.caption("CPU/RAM representam o processo completo do benchmark, incluindo o servidor HTTP local; não são medições isoladas do crawler.")
-
+            if "memory_peak_mb" in display.columns:
+                fig = px.line(display, x="workers", y="memory_peak_mb", color="strategy", markers=True, template="plotly_dark",
+                              labels={"workers":"Workers / concurrency", "memory_peak_mb":"Peak process RAM (MB)", "strategy":"Model"})
+                fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
+                st.plotly_chart(fig, use_container_width=True)
+        metadata_path = benchmark.get("json_path")
+        if metadata_path and Path(metadata_path).exists():
+            st.caption(f"Report: {Path(metadata_path).name}")
+        st.caption("Resource measurements sample the benchmark Python process. For real-world runs, CPU/RAM may include Streamlit and are not crawler-only measurements.")
 
 elif page == "Performance":
     performance.render()

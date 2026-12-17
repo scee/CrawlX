@@ -88,3 +88,16 @@ tests/                # Automated tests
 ## Responsible crawling
 
 Only crawl sites you are authorised to access. CrawlX respects `robots.txt`, applies per-domain request delays and identifies itself through its User-Agent. Configure limits conservatively and avoid overwhelming remote services.
+
+## Real-world Benchmark
+
+The Benchmark Lab now offers two modes:
+
+- **Controlled Benchmark** keeps the local synthetic HTTP server and controlled latency for repeatable experiments.
+- **Real-world Benchmark** runs the existing Sequential, Threaded and Asyncio crawler implementations against supplied external seed URLs. Sequential is always included as the speedup baseline; Threaded and/or Asyncio can be selected with multiple concurrency levels.
+
+Real-world benchmarks run configurations one after another (never concurrently against the target sites), randomise configuration order between repetitions, and use the same seed URLs, page/depth limits, timeout and per-domain request delay. The crawler's existing `robots.txt` handling and domain restrictions remain active. A previous Live Crawler session can be selected to reuse its seed URLs; it does not reuse the previous crawl's results.
+
+Real-world results are saved separately as `benchmark_real_*.json`, `.csv`, `.html` and `.pdf` in `reports/benchmarks/`, and are available through Performance and Reports Center. Network conditions, remote server load, robots rules and changing site content can vary between repetitions, so record the actual successful-page counts when interpreting speedup and throughput. Resource samples represent the Python process running the benchmark (including Streamlit when launched from the dashboard), not isolated crawler-only resource use.
+
+For responsible testing, use conservative per-domain request delays, respect each site's robots policy and terms, and only benchmark sites you are permitted to access.
